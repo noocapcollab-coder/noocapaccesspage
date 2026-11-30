@@ -39,6 +39,7 @@ const CREATOR_BY_ID = {
   '370508e99dda807b9554000ba747fde7': 'Jonathan',
   '340508e99dda80ae9625000b82f42207': 'Harsh', // HARSH - NOOCAP IP (was Cindy's board), Nov 21
   '305508e99dda81e6af3c000b968116a6': 'Joshua',
+  '425508e99dda8152bacd000bcd694d0d': 'Suleiman', // SULEIMAN NAJIM - CONTENT, Nov 30
   // database IDs (fallback)
   '28b508e99dda81738029ce0e348a06be': 'Brad',
   '2a1508e99dda8079bfd2e252431e909a': 'Chris',
@@ -51,6 +52,7 @@ const CREATOR_BY_ID = {
   '340508e99dda80f89ba5ca99bd68aa69': 'Harsh',
   '340508e99dda80469c3ee9df0342e02a': 'Harsh',
   '305508e99dda80e6afbae5075b2f3c45': 'Joshua',
+  '425508e99dda81569467e385bcd58749': 'Suleiman',
 };
 
 const bare = (s) => String(s || '').replace(/[^0-9a-f]/gi, '').toLowerCase();
@@ -238,7 +240,7 @@ function tokenHint() {
 
 // Boards missing from the list above are named after their creator ("DASH - CHRIS", "NICOLE REELS"), so read the
 // board's title once and match a known creator name in it.
-const KNOWN_CREATORS = ['Brad', 'Chris', 'Lindsay', 'EmTech', 'Duncan', 'Valeri', 'Dmytro', 'Jonathan', 'Cindy', 'Joshua', 'David', 'Nicole', 'Harsh'];
+const KNOWN_CREATORS = ['Brad', 'Chris', 'Lindsay', 'EmTech', 'Duncan', 'Valeri', 'Dmytro', 'Jonathan', 'Cindy', 'Joshua', 'David', 'Nicole', 'Harsh', 'Suleiman'];
 const boardNames = new Map(); // database id -> creator ('' when none matched)
 async function creatorFromBoardName(parent) {
   const dbId = bare(parent.database_id || '');
@@ -251,6 +253,7 @@ async function creatorFromBoardName(parent) {
     const title = richText(db.title).toLowerCase();
     name = KNOWN_CREATORS.find((c) => new RegExp('\\b' + c.toLowerCase()).test(title)) || '';
     if (!name && /valer/.test(title)) name = 'Valeri';
+    if (!name && /sul(e|a)?iman/.test(title)) name = 'Suleiman';
   }
   boardNames.set(dbId, name);
   return name;

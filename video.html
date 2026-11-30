@@ -430,12 +430,13 @@
   // ---------- edit tracking ----------
   var video = null, track = null, trackLoaded = false, trackBusy = false, trackErr = '';
   var handoffOpen = false, draft = null;
-  var DEFAULT_CREATORS = ['Duncan','Brad','Lindsay','Chris','EmTech','Valerie','David','Nicole','Dmytro','Jonathan','Cindy','Joshua','Harsh'];
+  var DEFAULT_CREATORS = ['Duncan','Brad','Lindsay','Chris','EmTech','Valerie','David','Nicole','Dmytro','Jonathan','Cindy','Joshua','Harsh','Suleiman'];
   var DEFAULT_EDITORS  = ['Parvez','Sumith','Utsav','Vicky','Prabal','Abhishek','PRATEEK'];
 
   function matchOpt(v, list){
     v = String(v || '').trim().toLowerCase();
     if (v === 'valeri') v = 'valerie';
+    if (v === 'suliman') v = 'suleiman';
     for (var i=0;i<list.length;i++) if (list[i].toLowerCase() === v) return list[i];
     return '';
   }
