@@ -153,6 +153,7 @@
   #comments.pinned{margin-top:24px}
   #comments.pinned .thread{border-color:#3a2a1c;background:linear-gradient(180deg,#161b25,#111823)}
   #comments.pinned .label{color:var(--personal)}
+  .notes-empty{margin:0;padding:14px 16px;border:1px dashed #2a3344;border-radius:12px;color:#8a94a6;font-size:14px;line-height:1.5}
 
   /* ---- edit tracking ---- */
   .track{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px}
@@ -238,7 +239,8 @@
     { name:'Posted',   match:['12-','13-'] }
   ];
 
-  var commentsHtml = '';   // last painted comments, kept so refreshes do not flicker
+  var commentsHtml = '';
+  var creatorName = '';   // whose notes the Notes section shows (the card's creator)   // last painted comments, kept so refreshes do not flicker
 
   function stageIndex(status){
     var s = (status||'').trim();
@@ -373,6 +375,7 @@
 
     html += '<div class="head">';
     html += '<div class="eyebrow">';
+    creatorName = v.creator || '';
     if (v.creator) html += '<span class="tag creator">' + esc(v.creator) + '</span>';
     if (v.type)    html += '<span class="tag ' + typeClass + '">' + esc(v.type) + '</span>';
     if (v.status)  html += '<span class="tag">' + esc(v.status) + '</span>';
@@ -390,8 +393,10 @@
     html += '<section><h2 class="label">Your edit</h2><div class="track" id="track"></div></section>';
 
     // Comments sit first, above the files, so a note for the editor is the first thing read.
-    html += '<section id="comments" class="pinned" hidden><h2 class="label" id="commentsLabel">Comments</h2>' +
-            '<div id="commentsBody"></div></section>';
+    // Notes from the creator (Harsh, Dec 2): the comments left on the Notion card, so the editor sees every change the
+    // creator asks for. Always shown, with an empty line when there is nothing yet, so editors know where to look.
+    html += '<section id="comments" class="pinned"><h2 class="label" id="commentsLabel">' + notesLabel(0) + '</h2>' +
+            '<div id="commentsBody">' + (commentsHtml || notesEmpty()) + '</div></section>';
 
     if (links){
       html += '<section><h2 class="label">Files</h2><div class="links">' + links + '</div></section>';
@@ -623,13 +628,20 @@
   document.addEventListener('input', keepDraft);
   document.addEventListener('change', keepDraft);
 
+  function notesLabel(n){
+    return 'Notes from ' + esc(creatorName || 'the creator') + (n ? ' <span class="count">· ' + n + '</span>' : '');
+  }
+  function notesEmpty(){
+    return '<p class="notes-empty">Nothing from ' + esc(creatorName || 'the creator') + ' yet. Any change or note they leave as a comment on the Notion card shows up here.</p>';
+  }
+
   function paintComments(inner, label){
     var sec  = document.getElementById('comments');
     var body = document.getElementById('commentsBody');
     if (!sec || !body) return;
-    body.innerHTML = inner;
+    body.innerHTML = inner || notesEmpty();
     if (label) document.getElementById('commentsLabel').innerHTML = label;
-    sec.hidden = !inner;
+    sec.hidden = false;
   }
 
   function loadComments(){
@@ -641,7 +653,7 @@
 
         if (res.status !== 200 || !d.threads || !d.threads.length){
           commentsHtml = '';
-          paintComments('', 'Comments');
+          paintComments('', notesLabel(0));
           return;
         }
 
@@ -659,11 +671,11 @@
         }).join('');
 
         commentsHtml = out;
-        paintComments(out, 'Comments <span class="count">· ' + d.count + '</span>');
+        paintComments(out, notesLabel(d.count));
       })
       .catch(function(){
         commentsHtml = '';
-        paintComments('', 'Comments');
+        paintComments('', notesLabel(0));
       });
   }
 
