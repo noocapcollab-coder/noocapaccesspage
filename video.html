@@ -721,6 +721,12 @@
       .then(function(res){
         var data = null;
         try { data = JSON.parse(res.text); } catch (e) { data = null; }
+        // A page left open across a deploy reloads itself once, so editors never read the brief with old code
+        // (Harsh, Dec 2: tables stayed missing in a tab opened before the fix went live)
+        if (data && data.build){
+          if (window.__vbBuild && window.__vbBuild !== data.build && !handoffOpen){ location.reload(); return; }
+          window.__vbBuild = window.__vbBuild || data.build;
+        }
 
         if (data === null){
           state('The data endpoint is not responding',

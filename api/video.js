@@ -334,6 +334,7 @@ module.exports = async (req, res) => {
 
     const payload = {
       id: bare(id),
+      build: (process.env.VERCEL_GIT_COMMIT_SHA || '').slice(0, 7),
       title: titleOf(props),
       creator,
       status: pick(props, ['Status']),
