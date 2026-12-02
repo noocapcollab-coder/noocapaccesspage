@@ -724,7 +724,11 @@
         // A page left open across a deploy reloads itself once, so editors never read the brief with old code
         // (Harsh, Dec 2: tables stayed missing in a tab opened before the fix went live)
         if (data && data.build){
-          if (window.__vbBuild && window.__vbBuild !== data.build && !handoffOpen){ location.reload(); return; }
+          var seen = ''; try { seen = sessionStorage.getItem('vbReloaded') || ''; } catch (e) {}
+          if (window.__vbBuild && window.__vbBuild !== data.build && !handoffOpen && seen !== data.build){
+            try { sessionStorage.setItem('vbReloaded', data.build); } catch (e) {}
+            location.reload(); return;
+          }
           window.__vbBuild = window.__vbBuild || data.build;
         }
 
