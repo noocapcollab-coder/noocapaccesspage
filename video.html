@@ -211,6 +211,11 @@
   @media (prefers-reduced-motion:reduce){
     *{animation:none !important;transition:none !important}
   }
+  .tbl{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:12px 0}
+  .tbl table{border-collapse:collapse;min-width:100%;font-size:14px;line-height:1.45}
+  .tbl th,.tbl td{border:1px solid #2a3344;padding:8px 10px;text-align:left;vertical-align:top;white-space:pre-wrap}
+  .tbl th{background:#161d2a;font-weight:600}
+  .tbl td:first-child,.tbl th:first-child{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -304,25 +309,33 @@
 
   function bodyHtml(blocks){
     if (!blocks || !blocks.length) return '';
-    var out = '', openList = false;
-    function closeList(){ if (openList){ out += '</ul>'; openList = false; } }
+    var out = '', depth = 0;   // open nested lists
+    function listTo(n){ while (depth < n){ out += '<ul>'; depth++; } while (depth > n){ out += '</ul>'; depth--; } }
     blocks.forEach(function(b){
       if (b.kind === 'li'){
-        if (!openList){ out += '<ul>'; openList = true; }
+        listTo((b.level || 0) + 1);
         out += '<li>' + esc(b.text) + '</li>';
         return;
       }
-      closeList();
+      listTo(0);
       if (b.kind === 'p') out += '<p>' + esc(b.text) + '</p>';
-      else if (b.kind === 'h') out += '<h4>' + esc(b.text) + '</h4>';
-      else if (b.kind === 'todo') out += '<p>' + (b.done ? '☑' : '☐') + ' ' + esc(b.text) + '</p>';
+      else if (b.kind === 'h') out += (b.lv === 1 ? '<h3>' : '<h4>') + esc(b.text) + (b.lv === 1 ? '</h3>' : '</h4>');
+      else if (b.kind === 'todo') out += '<p' + (b.level ? ' style="margin-left:' + (b.level * 18) + 'px"' : '') + '>' + (b.done ? '☑' : '☐') + ' ' + esc(b.text) + '</p>';
       else if (b.kind === 'quote') out += '<blockquote>' + esc(b.text) + '</blockquote>';
       else if (b.kind === 'code') out += '<pre>' + esc(b.text) + '</pre>';
       else if (b.kind === 'hr') out += '<hr>';
       else if (b.kind === 'img') out += '<img src="' + esc(b.text) + '" alt="">';
       else if (b.kind === 'file') out += '<p><a href="' + esc(b.text) + '" target="_blank" rel="noopener">' + esc(host(b.text)) + '</a></p>';
+      else if (b.kind === 'table'){
+        out += '<div class="tbl"><table>';
+        (b.rows || []).forEach(function(r, i){
+          var tag = (b.head && i === 0) ? 'th' : 'td';
+          out += '<tr>' + r.map(function(c){ return '<' + tag + '>' + esc(c) + '</' + tag + '>'; }).join('') + '</tr>';
+        });
+        out += '</table></div>';
+      }
     });
-    closeList();
+    listTo(0);
     return out;
   }
 

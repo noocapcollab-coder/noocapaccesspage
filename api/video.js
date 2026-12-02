@@ -131,25 +131,32 @@ function titleOf(props) {
   return 'Untitled video';
 }
 
-// Page body, one level deep. Briefs often live below the properties.
-function renderBlocks(results) {
-  const out = [];
+// Page body, everything in it (Harsh, Dec 2: tables, toggles, columns and nested lists were missing, so editors didn't
+// see how the video should be edited). Children are loaded by expand() below and sit on b._kids.
+function renderBlocks(results, level = 0, out = []) {
   for (const b of results || []) {
     const t = b.type;
     const node = b[t] || {};
     const text = richText(node.rich_text);
-    if (t === 'paragraph' && text) out.push({ kind: 'p', text });
-    else if (t === 'heading_1' && text) out.push({ kind: 'h', text });
-    else if (t === 'heading_2' && text) out.push({ kind: 'h', text });
-    else if (t === 'heading_3' && text) out.push({ kind: 'h', text });
-    else if (t === 'bulleted_list_item' && text) out.push({ kind: 'li', text });
-    else if (t === 'numbered_list_item' && text) out.push({ kind: 'li', text });
-    else if (t === 'to_do') out.push({ kind: 'todo', text, done: !!node.checked });
+    const kids = b._kids || [];
+    if (t === 'paragraph') { if (text) out.push({ kind: 'p', text }); }
+    else if (/^heading_[123]$/.test(t)) { if (text) out.push({ kind: 'h', text, lv: Number(t.slice(-1)) }); }
+    else if (t === 'bulleted_list_item' || t === 'numbered_list_item') {
+      if (text) out.push({ kind: 'li', text, level, num: t === 'numbered_list_item' });
+      renderBlocks(kids, level + 1, out); continue;
+    }
+    else if (t === 'to_do') out.push({ kind: 'todo', text, done: !!node.checked, level });
     else if (t === 'quote' && text) out.push({ kind: 'quote', text });
-    else if (t === 'callout' && text) out.push({ kind: 'quote', text });
-    else if (t === 'toggle' && text) out.push({ kind: 'h', text });
-    else if (t === 'code') out.push({ kind: 'code', text: richText(node.rich_text) });
+    else if (t === 'callout' && text) out.push({ kind: 'quote', text: ((node.icon && node.icon.emoji) ? node.icon.emoji + ' ' : '') + text });
+    else if (t === 'toggle' && text) out.push({ kind: 'h', text, lv: 3 });
+    else if (t === 'code') out.push({ kind: 'code', text });
     else if (t === 'divider') out.push({ kind: 'hr', text: '' });
+    else if (t === 'child_page' && node.title) out.push({ kind: 'h', text: node.title, lv: 2 });
+    else if (t === 'table') {
+      const rows = kids.filter((r) => r.type === 'table_row').map((r) => (r.table_row.cells || []).map((c) => richText(c)));
+      if (rows.length) out.push({ kind: 'table', head: !!node.has_column_header, rows });
+      continue;
+    }
     else if (t === 'image') {
       const url = (node.file && node.file.url) || (node.external && node.external.url) || '';
       if (url) out.push({ kind: 'img', text: url });
@@ -159,6 +166,8 @@ function renderBlocks(results) {
     } else if (t === 'bookmark' || t === 'embed' || t === 'link_preview') {
       if (node.url) out.push({ kind: 'file', text: node.url });
     }
+    // whatever sits inside (toggle content, callout body, columns, synced blocks, toggle headings) follows in order
+    if (kids.length) renderBlocks(kids, t === 'to_do' ? level + 1 : level, out);
   }
   return out;
 }
@@ -196,14 +205,21 @@ async function pageBlocks(id, max = 300) {
   }
   return all;
 }
-// A toggle's own text is shown; open its inside too when it is the chosen version (V1 kept in a toggle)
-async function withToggleKids(blocks) {
-  const out = [];
-  for (const b of blocks) {
-    out.push(b);
-    if (b.type === 'toggle' && b.has_children) out.push(...(await pageBlocks(b.id, 100).catch(() => [])));
+// Loads what is inside every block that has children (tables, toggles, columns, callouts, nested lists), level by level
+// and in parallel, so a long brief loads in a few round trips instead of one request after another
+const SKIP_KIDS = new Set(['child_page', 'child_database', 'link_to_page']);
+async function expand(blocks, depth = 0, budget = { left: 120 }) {
+  if (depth > 5) return blocks;
+  const need = (blocks || []).filter((b) => b.has_children && !SKIP_KIDS.has(b.type));
+  for (let i = 0; i < need.length; i += 8) {
+    await Promise.all(need.slice(i, i + 8).map(async (b) => {
+      if (budget.left-- <= 0) return;
+      b._kids = await pageBlocks(b.id, 300).catch(() => []);
+    }));
   }
-  return out;
+  const next = need.flatMap((b) => b._kids || []);
+  if (next.length) await expand(next, depth + 1, budget);
+  return blocks;
 }
 async function scriptFrom(topBlocks) {
   const refs = (topBlocks || []).filter((b) => (b.type === 'child_page' && /script/i.test(b.child_page?.title || '')) || (b.type === 'link_to_page' && b.link_to_page?.page_id));
@@ -217,7 +233,7 @@ async function scriptFrom(topBlocks) {
       if (!/script/i.test(richText(t && t.title))) continue;
     }
     const chosen = pickApprovedVersion(await pageBlocks(pid));
-    const rendered = renderBlocks(await withToggleKids(chosen.blocks));
+    const rendered = renderBlocks(await expand(chosen.blocks));
     if (rendered.length) return { version: chosen.label.replace(/[:：]\s*$/, ''), blocks: rendered };
   }
   return null;
@@ -263,11 +279,13 @@ const cache = new Map(); // id -> { at, payload }
 const TTL = 20000;
 
 module.exports = async (req, res) => {
-  res.setHeader('Cache-Control', 'no-store');
+  // Vercel's edge keeps the last answer and serves it at once while it fetches a fresh one (Harsh, Dec 2: scripts were
+  // slow to load). ?fresh=1 still goes straight to Notion.
+  res.setHeader('Cache-Control', req.query.fresh === '1' ? 'no-store' : 'public, s-maxage=20, stale-while-revalidate=600');
 
   const id = dashed(req.query.id || '');
   if (!id) {
-    res.status(400).json({ error: 'bad_id', message: 'Add ?id= with the Notion page ID.' });
+    res.setHeader('Cache-Control', 'no-store'), res.status(400).json({ error: 'bad_id', message: 'Add ?id= with the Notion page ID.' });
     return;
   }
 
@@ -284,14 +302,14 @@ module.exports = async (req, res) => {
     if (!page) {
       const pageRes = await nfetch(`${NOTION}/pages/${id}`, { headers: headers() });
       if (pageRes.status === 404) {
-        res.status(404).json({ error: 'not_found', message: 'No video matches this link.' });
+        res.setHeader('Cache-Control', 'no-store'), res.status(404).json({ error: 'not_found', message: 'No video matches this link.' });
         return;
       }
       if (!pageRes.ok) {
         const body = await pageRes.text();
         if (hit) { res.status(200).json(hit.payload); return; }
-        if (pageRes.status === 429) { res.status(503).json({ error: 'busy', message: 'Notion is busy right now. Retrying in a few seconds.' }); return; }
-        res.status(502).json({ error: 'notion_error', message: tokenHint() + ' || Notion said: ' + body.slice(0, 200) });
+        if (pageRes.status === 429) { res.setHeader('Cache-Control', 'no-store'), res.status(503).json({ error: 'busy', message: 'Notion is busy right now. Retrying in a few seconds.' }); return; }
+        res.setHeader('Cache-Control', 'no-store'), res.status(502).json({ error: 'notion_error', message: tokenHint() + ' || Notion said: ' + body.slice(0, 200) });
         return;
       }
       page = await pageRes.json();
@@ -306,8 +324,10 @@ module.exports = async (req, res) => {
     let script = null;
     try {
       const top = await pageBlocks(id);
+      // the body's insides and the script page load side by side
+      const [, sc] = await Promise.all([expand(top), scriptFrom(top).catch(() => null)]);
       body = renderBlocks(top);
-      script = await scriptFrom(top).catch(() => null);
+      script = sc;
     } catch (e) {
       body = [];
     }
@@ -342,6 +362,6 @@ module.exports = async (req, res) => {
     cache.set(id, { at: Date.now(), payload });
     res.status(200).json(payload);
   } catch (err) {
-    res.status(500).json({ error: 'server_error', message: String(err && err.message ? err.message : err) });
+    res.setHeader('Cache-Control', 'no-store'), res.status(500).json({ error: 'server_error', message: String(err && err.message ? err.message : err) });
   }
 };
