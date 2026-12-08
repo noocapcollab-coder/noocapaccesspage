@@ -177,6 +177,27 @@ function renderBlocks(results, level = 0, out = []) {
   return out;
 }
 
+// Pure: the Google Doc ids in some text
+function googleDocIds(texts) {
+  const ids = [];
+  for (const t of texts || []) for (const m of String(t || '').matchAll(/docs\.google\.com\/document\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,})/g)) if (!ids.includes(m[1])) ids.push(m[1]);
+  return ids;
+}
+// Pure: a Doc's plain-text export as brief blocks (headings for short ALL-CAPS or numbered title lines)
+function docTextBlocks(text) {
+  return String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 400).map((l) =>
+    (l.length < 60 && (/^[A-Z0-9][A-Z0-9 &'’:!?.-]+$/.test(l) || /^\d+\.\s+\S/.test(l))) ? { kind: 'h', text: l, lv: 3 } : /^[*•-]\s+/.test(l) ? { kind: 'li', text: l.replace(/^[*•-]\s+/, ''), level: 0 } : { kind: 'p', text: l });
+}
+async function googleDocScript(texts) {
+  for (const id of googleDocIds(texts).slice(0, 2)) {
+    const r = await fetch(`https://docs.google.com/document/d/${id}/export?format=txt`, { redirect: 'follow' }).catch(() => null);
+    if (!r || !r.ok || !/text\/plain/.test(r.headers.get('content-type') || '')) continue; // not shared publicly: a sign-in page comes back
+    const blocks = docTextBlocks((await r.text()).slice(0, 40000));
+    if (blocks.length) return { version: 'From the Google Doc', blocks };
+  }
+  return null;
+}
+
 // The script often lives in a sub-page of the card ("Script"), with the newest version on top (V3, then a V2 heading,
 // then V1 in a toggle). Editors must see the approved one: a version marked approved/final if there is one, otherwise
 // the highest version number, otherwise the whole page.
@@ -337,6 +358,13 @@ module.exports = async (req, res) => {
     } catch (e) {
       body = [];
     }
+    // A script kept as a Google Doc (linked on the card body or in a property): show its text on the brief so editors
+    // never have to open Drive (Harsh, Dec 8). Works when the Doc is shared "anyone with the link can view".
+    if (!script || !(script.blocks || []).length) {
+      const urls = [...body.filter((b) => b.kind === 'file').map((b) => b.text), JSON.stringify(props)];
+      const doc = await googleDocScript(urls).catch(() => null);
+      if (doc) script = doc;
+    }
 
     const payload = {
       id: bare(id),
@@ -372,3 +400,6 @@ module.exports = async (req, res) => {
     res.setHeader('Cache-Control', 'no-store'), res.status(500).json({ error: 'server_error', message: String(err && err.message ? err.message : err) });
   }
 };
+
+module.exports.googleDocIds = googleDocIds;
+module.exports.docTextBlocks = docTextBlocks;
