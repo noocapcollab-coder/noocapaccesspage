@@ -169,7 +169,7 @@ function renderBlocks(results, level = 0, out = []) {
       // A Google Drive embed (Brad's script, Dec 8): Notion's API won't hand over the file or its link, so the brief says
       // so plainly and points to the card instead of showing an empty page
       const what = (node.block_type || '') === 'drive' ? 'a Google Drive file (the script)' : 'something Notion can\'t share here';
-      out.push({ kind: 'quote', text: `📄 The Notion card has ${what} embedded, which this page can't show. Open it on the card in Notion, or ask for the Doc link to be pasted on the card as a link.` });
+      out.push({ kind: 'quote', text: `📄 The Notion card has ${what} embedded, which this page can't show. Paste the Doc's link on the card (as a link, not an embed) and the script will show here.` });
     }
     // whatever sits inside (toggle content, callout body, columns, synced blocks, toggle headings) follows in order
     if (kids.length) renderBlocks(kids, t === 'to_do' ? level + 1 : level, out);
