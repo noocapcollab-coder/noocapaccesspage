@@ -165,6 +165,11 @@ function renderBlocks(results, level = 0, out = []) {
       if (url) out.push({ kind: 'file', text: url });
     } else if (t === 'bookmark' || t === 'embed' || t === 'link_preview') {
       if (node.url) out.push({ kind: 'file', text: node.url });
+    } else if (t === 'unsupported') {
+      // A Google Drive embed (Brad's script, Dec 8): Notion's API won't hand over the file or its link, so the brief says
+      // so plainly and points to the card instead of showing an empty page
+      const what = (node.block_type || '') === 'drive' ? 'a Google Drive file (the script)' : 'something Notion can\'t share here';
+      out.push({ kind: 'quote', text: `📄 The Notion card has ${what} embedded, which this page can't show. Open it on the card in Notion, or ask for the Doc link to be pasted on the card as a link.` });
     }
     // whatever sits inside (toggle content, callout body, columns, synced blocks, toggle headings) follows in order
     if (kids.length) renderBlocks(kids, t === 'to_do' ? level + 1 : level, out);
@@ -327,6 +332,7 @@ module.exports = async (req, res) => {
       // the body's insides and the script page load side by side
       const [, sc] = await Promise.all([expand(top), scriptFrom(top).catch(() => null)]);
       body = renderBlocks(top);
+      if ((top || []).some((b) => b.type === 'unsupported')) body.push({ kind: 'file', text: `https://www.notion.so/${String(id).replace(/-/g, '')}` });
       script = sc;
     } catch (e) {
       body = [];
